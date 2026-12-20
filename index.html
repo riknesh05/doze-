@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b0e">
+<title>DOZE — CRT Camera</title>
+<style>
+:root{color-scheme:dark;--bg:#090b0e;--panel:#11151a;--line:#283039;--green:#72ff59;--text:#f2f5f7;--muted:#9aa4ad}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+body{padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);display:flex;justify-content:center}
+.app{width:min(100%,620px);padding:16px 0 22px}
+header{display:flex;align-items:center;justify-content:space-between;margin:3px 2px 14px}
+.brand{font-size:1.05rem;font-weight:900;letter-spacing:.18em}.brand span{color:var(--green)}
+.tag{font-size:.65rem;color:var(--muted);letter-spacing:.12em;border:1px solid var(--line);padding:6px 8px;border-radius:20px}
+.stage{position:relative;overflow:hidden;width:100%;aspect-ratio:3/4;background:#15191e;border:1px solid #252c33;border-radius:22px;box-shadow:0 18px 55px #0008}
+#view{display:block;width:100%;height:100%;object-fit:cover}
+.stage:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at center,transparent 43%,#0007 100%);box-shadow:inset 0 0 0 1px #ffffff0b}
+#view{filter:contrast(1.12) saturate(.84)}
+.overlay{position:absolute;z-index:2;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}
+.overlay:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to bottom,transparent 0px,transparent 2px,#080a0e35 3px,#080a0e35 4px);mix-blend-mode:multiply;opacity:.9}
+.overlay:after{content:"";position:absolute;inset:0;background-image:radial-gradient(circle,#0a0b0f99 .65px,transparent .95px);background-size:4px 4px;opacity:.45;mix-blend-mode:overlay}
+.hud{position:absolute;top:5.5%;right:7%;color:var(--green);font-size:clamp(18px,5vw,29px);font-weight:900;letter-spacing:-.08em;text-shadow:0 0 8px #4cff3870;z-index:3;display:flex;gap:3px;align-items:center}
+.hud svg{width:1.5em;height:1em;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.corner{position:absolute;z-index:3;left:6%;bottom:5%;font-size:9px;letter-spacing:.14em;color:#e7f2e0b0;text-shadow:0 1px 4px #000}
+.status{display:flex;justify-content:space-between;gap:8px;align-items:center;color:var(--muted);font-size:.7rem;margin:11px 3px 15px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#66717b;margin-right:6px}.dot.live{background:var(--green);box-shadow:0 0 8px #72ff5970}
+.controls{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:9px}
+button,select{font:inherit;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);min-height:48px;padding:10px 12px;cursor:pointer}
+button:active{transform:scale(.985)}button:disabled{opacity:.42;cursor:not-allowed}
+.primary{background:var(--green);border-color:var(--green);color:#081006;font-weight:900}
+.subcontrols{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}
+.settings{margin-top:16px;padding:14px;background:#0e1216;border:1px solid var(--line);border-radius:16px}
+.settings-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;font-size:.75rem;letter-spacing:.12em}
+.reset{min-height:auto;padding:5px 8px;font-size:.68rem;border-radius:8px}
+.sliderrow{display:grid;grid-template-columns:90px 1fr 32px;gap:9px;align-items:center;margin:12px 0;font-size:.72rem;color:#c5cdd3}
+input[type=range]{width:100%;accent-color:var(--green)}
+output{text-align:right;color:var(--green);font-size:.7rem}
+.note{font-size:.68rem;line-height:1.5;color:var(--muted);margin:13px 2px 0}
+#message{min-height:18px;color:var(--green);font-size:.7rem;margin:10px 3px}
+#photo{display:none;width:100%;height:auto;margin-top:14px;border-radius:16px;border:1px solid var(--line)}
+a{color:var(--green)}
+@media(min-width:500px){.app{padding-top:24px}.stage{aspect-ratio:4/5}}
+</style>
+</head>
+<body>
+<main class="app">
+  <header><div class="brand">D<span>Ø</span>ZE / CAM</div><div class="tag">LIVE CRT EMULATION</div></header>
+  <section class="stage" aria-label="Camera preview with Doze-inspired effect">
+    <video id="video" autoplay playsinline muted style="display:none"></video>
+    <canvas id="view" aria-label="Live camera effect preview"></canvas>
+    <div class="overlay"></div>
+    <div class="hud" aria-hidden="true"><svg viewBox="0 0 30 20"><rect x="1.5" y="3" width="24" height="14" rx="2"/><path d="M27 7v6"/><path d="M13 5 9 11h5l-2 4 7-7h-5l2-3"/></svg><span>89</span></div>
+    <div class="corner">DOZE FILTER&nbsp; // &nbsp;ANALOG DREAM</div>
+  </section>
+  <div class="status"><span><i id="dot" class="dot"></i><span id="state">CAMERA NOT STARTED</span></span><span id="resolution">—</span></div>
+  <div class="controls">
+    <button id="start">Enable camera</button>
+    <button id="capture" class="primary" disabled>◎ &nbsp; TAKE PHOTO</button>
+    <button id="flip" disabled>↻ Flip</button>
+  </div>
+  <div class="subcontrols">
+    <button id="download" disabled>↓ Export PNG</button>
+    <button id="stop" disabled>Stop camera</button>
+  </div>
+  <section class="settings">
+    <div class="settings-head"><span>FILTER TUNING</span><button id="reset" class="reset">RESET</button></div>
+    <label class="sliderrow"><span>Pixel grid</span><input id="pixel" type="range" min="1" max="5" value="3"><output id="pixelOut">3</output></label>
+    <label class="sliderrow"><span>Scanlines</span><input id="scan" type="range" min="0" max="100" value="58"><output id="scanOut">58%</output></label>
+    <label class="sliderrow"><span>Dither</span><input id="dither" type="range" min="0" max="100" value="48"><output id="ditherOut">48%</output></label>
+    <label class="sliderrow"><span>Contrast</span><input id="contrast" type="range" min="80" max="180" value="122"><output id="contrastOut">122%</output></label>
+    <label class="sliderrow"><span>Vignette</span><input id="vignette" type="range" min="0" max="100" value="65"><output id="vignetteOut">65%</output></label>
+  </section>
+  <div id="message" role="status"></div>
+  <canvas id="photo"></canvas>
+  <p class="note">Camera stays on this device; no photo is uploaded. For camera access, open this file from a secure context (HTTPS or localhost). If you opened it directly and camera access fails, host this single HTML file on an HTTPS static site. Export saves the filtered image as a PNG.</p>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const video = $('video'), view = $('view'), ctx = view.getContext('2d', {alpha:false});
+  const photo = $('photo'), pctx = photo.getContext('2d', {alpha:false});
+  const work = document.createElement('canvas'), wctx = work.getContext('2d', {willReadFrequently:true});
+  let stream = null, facing = 'user', raf = 0, lastW = 0, lastH = 0, captured = false;
+  const controls = ['pixel','scan','dither','contrast','vignette'];
+  const defaults = {pixel:3,scan:58,dither:48,contrast:122,vignette:65};
+  const message = s => $('message').textContent = s;
+  function updateLabels(){
+    controls.forEach(id => $(id+'Out').value = id==='pixel' ? $(id).value : $(id).value+'%');
+  }
+  controls.forEach(id => $(id).addEventListener('input',()=>{updateLabels(); if(captured) message('Settings changed — take another photo to refresh the export.');}));
+  $('reset').addEventListener('click',()=>{controls.forEach(id=>$(id).value=defaults[id]);updateLabels();message('Filter settings reset.');});
+  function setState(text, live){$('state').textContent=text;$('dot').className='dot'+(live?' live':'');}
+  function sizeCanvas(){
+    if(!video.videoWidth || !video.videoHeight) return;
+    // Render at a practical high resolution, preserving the camera aspect ratio.
+    const scale = Math.min(1, 1440 / Math.max(video.videoWidth,video.videoHeight));
+    const w=Math.round(video.videoWidth*scale), h=Math.round(video.videoHeight*scale);
+    if(w!==lastW||h!==lastH){lastW=w;lastH=h;view.width=w;view.height=h;work.width=Math.max(1,Math.round(w/Number($('pixel').value)));work.height=Math.max(1,Math.round(h/Number($('pixel').value)));}
+    $('resolution').textContent=video.videoWidth+' × '+video.videoHeight;
+  }
+  function render(){
+    raf=requestAnimationFrame(render);
+    if(video.readyState<2 || !video.videoWidth) return;
+    sizeCanvas();
+    const W=view.width,H=view.height;
+    const factor=Number($('pixel').value);
+    const sw=Math.max(1,Math.round(W/factor)), sh=Math.max(1,Math.round(H/factor));
+    if(work.width!==sw||work.height!==sh){work.width=sw;work.height=sh;}
+    wctx.imageSmoothingEnabled=true;
+    wctx.drawImage(video,0,0,sw,sh);
+    const im=wctx.getImageData(0,0,sw,sh), d=im.data;
+    const amt=Number($('dither').value)/100, contrast=Number($('contrast').value)/100;
+    // Luminance quantization + Bayer ordered dithering gives a retro pixel-display look.
+    const bayer=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+    for(let y=0;y<sh;y++) for(let x=0;x<sw;x++){
+      const i=(y*sw+x)*4;
+      let r=d[i],g=d[i+1],b=d[i+2];
+      r=(r-128)*contrast+128;g=(g-128)*contrast+128;b=(b-128)*contrast+128;
+      const lum=.299*r+.587*g+.114*b;
+      const threshold=((bayer[y%4][x%4]/16)-.5)*58*amt;
+      const levels=amt>.02?5:256, q=Math.max(0,Math.min(255,Math.round((lum+threshold)/255*(levels-1))/(levels-1)*255));
+      // Slight cool shadows, warm highlights, while retaining recognizable color.
+      const mix=.23*amt;
+      d[i]=Math.max(0,Math.min(255,q*.94+r*(1-mix)*.06));
+      d[i+1]=Math.max(0,Math.min(255,q*.97+g*(1-mix)*.03));
+      d[i+2]=Math.max(0,Math.min(255,q*1.02+b*(1-mix)*.12));
+      d[i+3]=255;
+    }
+    wctx.putImageData(im,0,0);
+    ctx.imageSmoothingEnabled=false;
+    ctx.clearRect(0,0,W,H);
+    ctx.drawImage(work,0,0,W,H);
+    // Horizontal CRT scanlines.
+    const scan=Number($('scan').value)/100;
+    if(scan>0){
+      ctx.save();ctx.globalAlpha=scan*.48;ctx.fillStyle='#05070b';
+      const line=Math.max(1,Math.round(H/500));
+      for(let y=0;y<H;y+=line*3)ctx.fillRect(0,y,W,line);
+      ctx.restore();
+    }
+    // Vignette is drawn into the actual canvas, so exported photos match the preview.
+    const vig=Number($('vignette').value)/100;
+    if(vig>0){const grad=ctx.createRadialGradient(W*.5,H*.46,Math.min(W,H)*.18,W*.5,H*.5,Math.max(W,H)*.72);grad.addColorStop(0,'rgba(0,0,0,0)');grad.addColorStop(.65,'rgba(0,0,0,'+(vig*.12)+')');grad.addColorStop(1,'rgba(0,0,0,'+(vig*.76)+')');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);}
+  }
+  async function startCamera(){
+    if(!navigator.mediaDevices?.getUserMedia){message('Camera API unavailable. Open this page over HTTPS or localhost in a modern browser.');return;}
+    try{
+      if(stream) stopCamera(false);
+      message('Requesting camera permission…');
+      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}}});
+      video.srcObject=stream; await video.play();
+      $('capture').disabled=false;$('flip').disabled=false;$('stop').disabled=false;$('start').textContent='Restart camera';
+      setState('CAMERA LIVE',true);message('Ready. The Doze-style effect is applied live.');
+      cancelAnimationFrame(raf);render();
+    }catch(err){setState('CAMERA UNAVAILABLE',false);message(err.name==='NotAllowedError'?'Camera permission denied. Allow camera access in browser settings and try again.':'Could not start camera: '+err.message);}
+  }
+  function stopCamera(showMessage=true){
+    cancelAnimationFrame(raf);
+    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+    video.srcObject=null;$('capture').disabled=true;$('flip').disabled=true;$('stop').disabled=true;
+    setState('CAMERA STOPPED',false);
+    if(showMessage)message('Camera stopped.');
+  }
+  $('start').addEventListener('click',startCamera);
+  $('stop').addEventListener('click',()=>stopCamera());
+  $('flip').addEventListener('click',async()=>{facing=facing==='user'?'environment':'user';await startCamera();});
+  $('capture').addEventListener('click',()=>{
+    if(!stream||!video.videoWidth)return;
+    photo.width=view.width;photo.height=view.height;
+    pctx.drawImage(view,0,0,photo.width,photo.height);
+    photo.style.display='block';$('download').disabled=false;captured=true;
+    message('Photo captured with the effect applied. Export PNG when ready.');
+    photo.scrollIntoView({behavior:'smooth',block:'nearest'});
+  });
+  $('download').addEventListener('click',()=>{
+    if(!photo.width)return;
+    photo.toBlob(blob=>{
+      if(!blob){message('Export failed. Please take the photo again.');return;}
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='doze-camera-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+      message('PNG export started.');
+    },'image/png');
+  });
+  updateLabels();
+  // Draw a helpful idle state before camera permission is granted.
+  view.width=600;view.height=800;
+  ctx.fillStyle='#12171c';ctx.fillRect(0,0,600,800);
+  ctx.fillStyle='#72ff59';ctx.font='bold 22px monospace';ctx.fillText('DØZE / CAM',34,64);
+  ctx.fillStyle='#87929b';ctx.font='15px monospace';ctx.fillText('ENABLE CAMERA TO BEGIN',34,102);
+  ctx.strokeStyle='#283039';ctx.strokeRect(30,130,540,620);
+  ctx.fillStyle='#20272e';ctx.fillRect(48,148,504,584);
+  ctx.fillStyle='#72ff59';ctx.font='bold 18px monospace';ctx.fillText('CRT // READY',68,190);
+})();
+</script>
+</body>
+</html>
